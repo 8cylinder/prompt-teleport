@@ -1,31 +1,131 @@
+# prompt
 
+A terminal prompt and project teleport tool for bash. `prompt` renders a
+colorful PS1 prompt with context about the current directory (git branch,
+virtual environment, SSH session, time, and more) and lets you jump between
+registered project directories.
 
-### Install
+- GitHub: <https://github.com/8cylinder/prompt-teleport>
+- Requires Python 3.13 or newer.
 
-#### Install editable
-1. `git clone REPO`
-1. `cd REPO`
-1. `uv tool install --editable .`
+## Download and build
 
-#### Or install from wheel
-1. `git clone REPO`
-1. `cd REPO`
-1. `uv tool build`
-1. `uv tool install dist/prompt-X.X.X-py3-none-any.whl`
+`prompt` is managed with [uv](https://docs.astral.sh/uv/). Clone the
+repository and use uv for development or installation:
 
-#### Completion
-Configure completion for prompt. Add the following to your `.bashrc` or `.bash_profile`.
-``` bash
-if hash prompt 2>/dev/null; then
-    eval "$(_PROMPT_COMPLETE=bash_source prompt)"
-fi
+```bash
+git clone git@github.com:8cylinder/prompt-teleport.git
+cd prompt-teleport
 ```
 
-### Dir teleport
+### Install as an editable tool
 
-How to set up teleport.
+```bash
+uv tool install --editable --force .
+```
 
-``` bash
+Re-run the same command after pulling changes to update the installed tool.
+
+### Build and install a wheel
+
+```bash
+uv build
+uv tool install dist/prompt-X.X.X-py3-none-any.whl
+```
+
+## Shell setup
+
+### PS1 prompt
+
+Add this to your `.bashrc` or `.bash_profile`:
+
+```bash
+function _prompt_command() {
+    export PS1="$(prompt ps1)"
+}
+export PROMPT_COMMAND=_prompt_command
+```
+
+### Bash completions
+
+`prompt` generates a static bash completion script (bash 4.4 or newer):
+
+```bash
+prompt --completions
+```
+
+The script is written to
+`$XDG_DATA_HOME/bash-completion/completions/prompt`, or to
+`~/.local/share/bash-completion/completions/prompt` when `XDG_DATA_HOME` is
+unset. The command prints the path and a `source` command for enabling
+completions in the current terminal. The generated file covers the full
+command tree and is static; it does not invoke `prompt` at completion time.
+
+```bash
+source ~/.local/share/bash-completion/completions/prompt
+```
+
+With bash-completion 2.x installed, the file is loaded automatically in new
+shells. Versions of bash-completion before 2.18 expect the unsuffixed
+`prompt` filename used here; newer versions also prefer `prompt.bash`.
+
+> **Note:** the completion script requires bash 4.4+ and bash-completion 2.x.
+> macOS ships bash 3.2 at `/bin/bash` and uses zsh by default, so install a
+> newer bash (for example with `brew install bash`) and use it as your shell.
+> zsh completions are not covered.
+
+## Commands
+
+```text
+prompt [OPTIONS] COMMAND [ARGS]...
+```
+
+### Global options
+
+| Option | Description |
+| --- | --- |
+| `-h`, `--help` | Show help and exit. |
+| `--version` | Show the version and exit. The version comes from `pyproject.toml`. |
+| `--config` | Print the path to the project config file and exit. |
+| `--completions` | Write the static bash completion script and exit. |
+
+### `prompt ps1`
+
+```bash
+prompt ps1
+```
+
+Print the PS1 prompt for the current directory. This command is intended to be
+called from `PROMPT_COMMAND`.
+
+### `prompt themes`
+
+```bash
+prompt themes
+```
+
+Show the available prompt themes and the colors used by each segment.
+
+### `prompt project`
+
+Commands for registering and teleporting to project directories. Projects are
+stored as tab-separated values in `~/.prompt-projects` (run
+`prompt --config` to confirm the path). Each line is
+`NAME<TAB>PROJECT_ROOT<TAB>COLOR`.
+
+#### `prompt project add NAME PROJECT_ROOT [-c|--color COLOR]`
+
+Register a project directory. If `--color` is omitted, a random color is
+generated. Colors may be named colors (`white`, `red`, `green`, `yellow`,
+`blue`, `magenta`, `cyan`, `black`) or hex values such as `#2e004c`.
+
+#### `prompt project cd PROJECT_NAME`
+
+Print the shell command that changes to a project directory. Because a child
+process cannot change its parent shell's directory, evaluate the output from a
+shell function:
+
+```bash
 function cdd
 {
     eval "$(prompt project cd "$1")"
@@ -43,30 +143,42 @@ function _cdd
 complete -F _cdd cdd
 ```
 
-### PS1 Prompt
+`cdd` teleports to a project root, or to the current git worktree root when
+run from a worktree subdirectory.
 
-``` bash
-# load the bash prompt source
-function _prompt_command() {
-    export PS1="$(prompt ps1)"
-}
-export PROMPT_COMMAND=_prompt_command
+#### Fish wrapper
+
+Create `~/.config/fish/functions/cdd.fish`:
+
+```fish
+function cdd
+    set dest (prompt project cd $argv)
+    eval "$dest"
+end
+# completions
+set -l __cdd_commands (sed '/\(^$\|^#\)/d' < $HOME/.prompt-projects | cut -f1 | sort | xargs)
+complete -f -c cdd -n "not __fish_seen_subcommand_from $__cdd_commands" -a $__cdd_commands
 ```
 
-### UI
+## Development
 
-``` bash
-prompt ps1
-prompt themes
-prompt project cd [DIR-NAME]
-prompt project add NAME PROJECT-ROOT [COLOUR]
-prompt project edit
+The Makefile wraps the common uv commands:
+
+```bash
+make sync     # uv sync
+make fmt      # ruff format
+make lint     # ruff check --fix
+make type     # ty check
+make test     # pytest
+make check    # format check, lint, type check, and tests
+make install  # uv tool install --editable --force .
 ```
 
+Some optional desktop integrations use `pywebview` and are not part of the
+base install. If you enable those integrations on Linux, install the system
+libraries:
 
-### Edit
-
-``` bash
+```bash
 sudo apt-get install build-essential libgl1-mesa-dev
 sudo apt install libcairo2-dev libxt-dev libgirepository1.0-dev
 uv add pycairo PyGObject

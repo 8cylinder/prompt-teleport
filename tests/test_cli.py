@@ -10,6 +10,62 @@ from click.testing import CliRunner
 from prompt.ui import prompt
 
 
+class TestGlobalOptions:
+    """Test global options on the main prompt command."""
+
+    @pytest.mark.integration
+    def test_config_option(self):
+        """Test --config prints the config file path and exits."""
+        runner = CliRunner()
+        with patch("prompt.ui.CONFIG_FILE", "~/.prompt-projects"):
+            result = runner.invoke(prompt, ["--config"])
+        assert result.exit_code == 0
+        assert result.output.strip() == os.path.expanduser("~/.prompt-projects")
+
+    @pytest.mark.integration
+    def test_completions_option(self, tmp_path, monkeypatch):
+        """Test --completions writes a static bash script."""
+        monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+        runner = CliRunner()
+        result = runner.invoke(prompt, ["--completions"])
+        assert result.exit_code == 0
+
+        completion_file = tmp_path / "bash-completion" / "completions" / "prompt"
+        assert completion_file.exists()
+        content = completion_file.read_text()
+        assert "complete -o nosort -F _prompt_completions prompt" in content
+        assert "compopt -o nosort" in content
+        assert '"project cd"' in content
+        assert "--completions" in content
+        assert str(completion_file) in result.output
+        assert f"source {completion_file}" in result.output
+
+    @pytest.mark.integration
+    def test_completions_falls_back_to_local_share(self, tmp_path, monkeypatch):
+        """Test the ~/.local/share fallback when XDG_DATA_HOME is unset."""
+        monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+        monkeypatch.setenv("HOME", str(tmp_path))
+        runner = CliRunner()
+        result = runner.invoke(prompt, ["--completions"])
+        assert result.exit_code == 0
+
+        completion_file = (
+            tmp_path / ".local" / "share" / "bash-completion" / "completions" / "prompt"
+        )
+        assert completion_file.exists()
+
+    @pytest.mark.edge_case
+    def test_completions_warns_on_old_bash(self, tmp_path, monkeypatch):
+        """Test a warning is shown when bash is older than 4.4."""
+        monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+        monkeypatch.setattr("prompt.ui.bash_version", lambda: (3, 2))
+        runner = CliRunner()
+        result = runner.invoke(prompt, ["--completions"])
+        output = result.output
+        assert result.exit_code == 0
+        assert "bash 4.4 or newer" in output
+
+
 class TestPromptCommand:
     """Test main prompt command."""
 
@@ -46,7 +102,6 @@ class TestPs1Command:
             }.get(key, default)
 
             with patch("os.get_terminal_size", return_value=os.terminal_size((80, 24))):
-
                 with patch("subprocess.run") as mock_run:
                     mock_run.return_value.returncode = 0
                     mock_run.return_value.stdout = ""
@@ -120,7 +175,10 @@ class TestProjectCdCommand:
                 result = runner.invoke(prompt, ["project", "cd"])
                 # PROJECT_NAME is required, so should fail with usage error
                 assert result.exit_code != 0
-                assert "Missing argument" in result.output or "PROJECT_NAME" in result.output
+                assert (
+                    "Missing argument" in result.output
+                    or "PROJECT_NAME" in result.output
+                )
         finally:
             os.unlink(temp_file)
 
@@ -169,7 +227,11 @@ class TestProjectCdCommand:
             with patch("prompt.projects.CONFIG_FILE", temp_file):
                 result = runner.invoke(prompt, ["project", "cd", "nomatch"])
                 # Should show error
-                assert "nomatch" in result.output or "Error" in result.output or result.exit_code != 0
+                assert (
+                    "nomatch" in result.output
+                    or "Error" in result.output
+                    or result.exit_code != 0
+                )
         finally:
             os.unlink(temp_file)
 
@@ -193,14 +255,23 @@ class TestProjectAddCommand:
             project_dir = Path(tmpdir) / "myproject"
             project_dir.mkdir()
 
-            with tempfile.NamedTemporaryFile(mode="w", suffix=".tsv", delete=False) as f:
+            with tempfile.NamedTemporaryFile(
+                mode="w", suffix=".tsv", delete=False
+            ) as f:
                 temp_file = f.name
 
             try:
                 with patch("prompt.projects.CONFIG_FILE", temp_file):
                     result = runner.invoke(
                         prompt,
-                        ["project", "add", "newproject", str(project_dir), "-c", "#FF0000"]
+                        [
+                            "project",
+                            "add",
+                            "newproject",
+                            str(project_dir),
+                            "-c",
+                            "#FF0000",
+                        ],
                     )
                     assert result.exit_code == 0
 
@@ -220,14 +291,15 @@ class TestProjectAddCommand:
             project_dir = Path(tmpdir) / "myproject"
             project_dir.mkdir()
 
-            with tempfile.NamedTemporaryFile(mode="w", suffix=".tsv", delete=False) as f:
+            with tempfile.NamedTemporaryFile(
+                mode="w", suffix=".tsv", delete=False
+            ) as f:
                 temp_file = f.name
 
             try:
                 with patch("prompt.projects.CONFIG_FILE", temp_file):
                     result = runner.invoke(
-                        prompt,
-                        ["project", "add", "newproject", str(project_dir)]
+                        prompt, ["project", "add", "newproject", str(project_dir)]
                     )
                     assert result.exit_code == 0
 
@@ -247,14 +319,23 @@ class TestProjectAddCommand:
             project_dir = Path(tmpdir) / "myproject"
             project_dir.mkdir()
 
-            with tempfile.NamedTemporaryFile(mode="w", suffix=".tsv", delete=False) as f:
+            with tempfile.NamedTemporaryFile(
+                mode="w", suffix=".tsv", delete=False
+            ) as f:
                 temp_file = f.name
 
             try:
                 with patch("prompt.projects.CONFIG_FILE", temp_file):
                     result = runner.invoke(
                         prompt,
-                        ["project", "add", "newproject", str(project_dir), "-c", "notacolor"]
+                        [
+                            "project",
+                            "add",
+                            "newproject",
+                            str(project_dir),
+                            "-c",
+                            "notacolor",
+                        ],
                     )
                     # Should fail with invalid color
                     assert result.exit_code != 0
@@ -272,7 +353,7 @@ class TestProjectAddCommand:
             with patch("prompt.projects.CONFIG_FILE", temp_file):
                 result = runner.invoke(
                     prompt,
-                    ["project", "add", "newproject", "/nonexistent/path", "-c", "red"]
+                    ["project", "add", "newproject", "/nonexistent/path", "-c", "red"],
                 )
                 # Should fail because directory doesn't exist
                 assert result.exit_code != 0

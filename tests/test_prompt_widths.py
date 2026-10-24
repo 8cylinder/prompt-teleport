@@ -10,9 +10,7 @@ These tests verify that:
 import os
 import re
 import tempfile
-from io import StringIO
 from unittest.mock import patch
-import sys
 
 import pytest
 from prompt.prompt import Chunks, ps1_prompt
@@ -70,6 +68,7 @@ class TestPromptWidths:
             # Use patch for Path since monkeypatch has issues with it
             with patch("prompt.prompt.Path", side_effect=mock_path_factory):
                 from prompt.prompt import ps1_prompt
+
                 output = ps1_prompt()
 
         finally:
@@ -87,8 +86,8 @@ class TestPromptWidths:
             Text with ANSI codes removed
         """
         # Strip both CSI sequences (ESC[) and OSC sequences (ESC])
-        ansi_escape = re.compile(r'\x1B(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*\x07)')
-        return ansi_escape.sub('', text)
+        ansi_escape = re.compile(r"\x1B(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*\x07)")
+        return ansi_escape.sub("", text)
 
     def _count_visible_width(self, text: str) -> int:
         """Count visible characters (excluding ANSI codes).
@@ -100,7 +99,7 @@ class TestPromptWidths:
             Number of visible characters
         """
         clean_text = self._strip_ansi_codes(text)
-        clean_text = clean_text.rstrip('\n')
+        clean_text = clean_text.rstrip("\n")
         return len(clean_text)
 
     def _get_prompt_line(self, output: str) -> str:
@@ -109,7 +108,7 @@ class TestPromptWidths:
         ps1_prompt() returns a string with the prompt segments on the first
         line and a dollar sign on the second line (after \\n in the dollar chunk).
         """
-        lines = output.split('\n')
+        lines = output.split("\n")
         return lines[0]
 
     @pytest.mark.unit
@@ -132,7 +131,9 @@ class TestPromptWidths:
         visible_width = self._count_visible_width(prompt_line)
 
         assert visible_width <= 120, f"Prompt width {visible_width} exceeds 120"
-        assert visible_width >= 70, f"Prompt width {visible_width} is too small for 120 cols"
+        assert (
+            visible_width >= 70
+        ), f"Prompt width {visible_width} is too small for 120 cols"
 
     @pytest.mark.unit
     def test_prompt_width_160_columns(self, monkeypatch):
@@ -142,7 +143,9 @@ class TestPromptWidths:
         visible_width = self._count_visible_width(prompt_line)
 
         assert visible_width <= 160, f"Prompt width {visible_width} exceeds 160"
-        assert visible_width >= 90, f"Prompt width {visible_width} is too small for 160 cols"
+        assert (
+            visible_width >= 90
+        ), f"Prompt width {visible_width} is too small for 160 cols"
 
     @pytest.mark.unit
     def test_prompt_width_40_columns(self, monkeypatch):
@@ -161,7 +164,9 @@ class TestPromptWidths:
         visible_width = self._count_visible_width(prompt_line)
 
         assert visible_width <= 200, f"Prompt width {visible_width} exceeds 200"
-        assert visible_width >= 100, f"Prompt width {visible_width} is too small for 200 cols"
+        assert (
+            visible_width >= 100
+        ), f"Prompt width {visible_width} is too small for 200 cols"
 
     @pytest.mark.unit
     def test_prompt_no_wrapping_at_all_widths(self, monkeypatch):
@@ -173,8 +178,9 @@ class TestPromptWidths:
             prompt_line = self._get_prompt_line(output)
             visible_width = self._count_visible_width(prompt_line)
 
-            assert visible_width <= width, \
-                f"Width {width}: Prompt is {visible_width} chars (exceeds width)"
+            assert (
+                visible_width <= width
+            ), f"Width {width}: Prompt is {visible_width} chars (exceeds width)"
 
     @pytest.mark.unit
     def test_prompt_fills_width_with_filler(self, monkeypatch):
@@ -188,9 +194,10 @@ class TestPromptWidths:
         width_80 = self._count_visible_width(prompt_80)
         width_120 = self._count_visible_width(prompt_120)
 
-        assert width_120 > width_80, \
-            f"Wider terminal (120) should produce wider prompt than narrower (80). " \
+        assert width_120 > width_80, (
+            f"Wider terminal (120) should produce wider prompt than narrower (80). "
             f"Got {width_120} vs {width_80}"
+        )
 
     @pytest.mark.edge_case
     def test_prompt_width_exact_measurement(self, monkeypatch):
@@ -206,11 +213,11 @@ class TestPromptWidths:
             prompt_line = self._get_prompt_line(output)
             visible_width = self._count_visible_width(prompt_line)
 
-            assert visible_width <= max_expected, \
-                f"Width {width}: Prompt is {visible_width} chars (exceeds {max_expected})"
+            assert (
+                visible_width <= max_expected
+            ), f"Width {width}: Prompt is {visible_width} chars (exceeds {max_expected})"
 
-            assert visible_width > 0, \
-                f"Width {width}: Prompt is empty"
+            assert visible_width > 0, f"Width {width}: Prompt is empty"
 
     @pytest.mark.unit
     def test_prompt_structure_at_different_widths(self, monkeypatch):
@@ -232,11 +239,13 @@ class TestPromptWidths:
         prompt_line = self._get_prompt_line(output)
         clean = self._strip_ansi_codes(prompt_line)
 
-        assert len(clean) >= 100, \
-            f"At 200 cols, prompt should be >= 100 chars, got {len(clean)}"
+        assert (
+            len(clean) >= 100
+        ), f"At 200 cols, prompt should be >= 100 chars, got {len(clean)}"
 
-        assert '·' in clean or '─' in clean or len(clean) > 80, \
-            "Should contain filler characters or be very wide"
+        assert (
+            "·" in clean or "─" in clean or len(clean) > 80
+        ), "Should contain filler characters or be very wide"
 
     @pytest.mark.unit
     def test_prompt_respects_column_limit_strictly(self, monkeypatch):
@@ -246,8 +255,9 @@ class TestPromptWidths:
             prompt_line = self._get_prompt_line(output)
             visible_width = self._count_visible_width(prompt_line)
 
-            assert visible_width <= width, \
-                f"Width {width}: Prompt width {visible_width} exceeds limit"
+            assert (
+                visible_width <= width
+            ), f"Width {width}: Prompt width {visible_width} exceeds limit"
 
     @pytest.mark.unit
     def test_prompt_single_line_output(self, monkeypatch):
@@ -256,11 +266,12 @@ class TestPromptWidths:
 
         for width in widths:
             output = self._capture_ps1_output(width, monkeypatch)
-            lines = output.split('\n')
+            lines = output.split("\n")
             # Line 0: prompt segments, Line 1: dollar sign
-            non_empty = [l for l in lines if l.strip() != '']
-            assert len(non_empty) == 2, \
-                f"Width {width}: Expected 2 lines (prompt + dollar), got {len(non_empty)}"
+            non_empty = [line for line in lines if line.strip() != ""]
+            assert (
+                len(non_empty) == 2
+            ), f"Width {width}: Expected 2 lines (prompt + dollar), got {len(non_empty)}"
 
 
 class TestChunksWidthCalculation:
@@ -321,8 +332,8 @@ class TestPs1EndToEnd:
     """
 
     def _strip_ansi_codes(self, text: str) -> str:
-        ansi_escape = re.compile(r'\x1B(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*\x07)')
-        return ansi_escape.sub('', text)
+        ansi_escape = re.compile(r"\x1B(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*\x07)")
+        return ansi_escape.sub("", text)
 
     @pytest.mark.integration
     def test_ps1_prompt_generates_without_error(self, monkeypatch):
@@ -339,11 +350,13 @@ class TestPs1EndToEnd:
             with patch("prompt.prompt.Path") as mock_path_cls:
                 # Only mock the projects config file lookup
                 from pathlib import Path as RealPath
+
                 def path_side_effect(arg):
                     if arg == "~/.prompt-projects":
                         p = RealPath(temp_projects)
                         return p
                     return RealPath(arg)
+
                 mock_path_cls.side_effect = path_side_effect
 
                 output = ps1_prompt()
@@ -374,10 +387,12 @@ class TestPs1EndToEnd:
 
             with patch("prompt.prompt.Path") as mock_path_cls:
                 from pathlib import Path as RealPath
+
                 def path_side_effect(arg):
                     if arg == "~/.prompt-projects":
                         return RealPath(temp_projects)
                     return RealPath(arg)
+
                 mock_path_cls.side_effect = path_side_effect
 
                 output = ps1_prompt()
@@ -388,7 +403,7 @@ class TestPs1EndToEnd:
             assert os.environ.get("USER", "") in clean
 
             # Should contain a time-like pattern (HH:MM)
-            assert re.search(r'\d{2}:\d{2}', clean), "Expected time (HH:MM) in prompt"
+            assert re.search(r"\d{2}:\d{2}", clean), "Expected time (HH:MM) in prompt"
 
             # Should contain the dollar sign
             assert "❖" in clean
@@ -409,10 +424,12 @@ class TestPs1EndToEnd:
         try:
             with patch("prompt.prompt.Path") as mock_path_cls:
                 from pathlib import Path as RealPath
+
                 def path_side_effect(arg):
                     if arg == "~/.prompt-projects":
                         return RealPath(temp_projects)
                     return RealPath(arg)
+
                 mock_path_cls.side_effect = path_side_effect
 
                 output = ps1_prompt()
@@ -437,10 +454,12 @@ class TestPs1EndToEnd:
         try:
             with patch("prompt.prompt.Path") as mock_path_cls:
                 from pathlib import Path as RealPath
+
                 def path_side_effect(arg):
                     if arg == "~/.prompt-projects":
                         return RealPath(temp_projects)
                     return RealPath(arg)
+
                 mock_path_cls.side_effect = path_side_effect
 
                 output = ps1_prompt()

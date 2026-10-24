@@ -1,14 +1,16 @@
-import click  # noqa: F401
+import os
+import click
 from typing import Any
 from pathlib import Path
 import importlib.metadata
 from pprint import pprint as pp  # noqa: F401
 
+from .completions import bash_version, write_completions
 from .prompt import ps1_prompt
 from .prompt import themes as prompt_themes
 from .prompt import Segment
 
-from .projects import add as project_add, COLOR_TYPE
+from .projects import add as project_add, COLOR_TYPE, CONFIG_FILE
 from .projects import cd as project_cd
 
 # from .edit import test  # noqa: F401
@@ -37,11 +39,65 @@ class NaturalOrderGroup(click.Group):
 CONTEXT_SETTINGS = {
     "help_option_names": ["-h", "--help"],
     "token_normalize_func": lambda x: x.lower(),
+    # Allow `--completions` to be followed by a command line such as
+    # `project cd --some-flag` without rejecting the trailing flags.
+    "ignore_unknown_options": True,
 }
+
+
+def _show_config(ctx: click.Context, param: click.Parameter, value: bool) -> None:
+    """Print the project config file path and exit."""
+    if not value or ctx.resilient_parsing:
+        return
+    click.echo(os.path.expanduser(CONFIG_FILE))
+    ctx.exit()
+
+
+def _write_completions(ctx: click.Context, param: click.Parameter, value: bool) -> None:
+    """Write the static bash completion script and exit."""
+    if not value or ctx.resilient_parsing:
+        return
+    app = ctx.command.name or "prompt"
+    path = write_completions(ctx.command, app)
+    version = bash_version()
+    if version is not None and version < (4, 4):
+        found = ".".join(str(part) for part in version)
+        click.echo(
+            f"Warning: bash 4.4 or newer is required for these completions "
+            f"(found {found}).",
+            err=True,
+        )
+        click.echo(
+            "On macOS, install a newer bash (for example with "
+            "`brew install bash`) and make it your shell.",
+            err=True,
+        )
+    click.echo(f"Wrote bash completions to {path}")
+    click.echo()
+    click.echo("To enable completions in this terminal, run:")
+    click.echo(f"  source {path}")
+    click.echo("bash-completion 2.x loads this file automatically in new shells.")
+    ctx.exit()
 
 
 @click.group(context_settings=CONTEXT_SETTINGS, cls=NaturalOrderGroup)
 @click.version_option(version=__version__)
+@click.option(
+    "--config",
+    is_flag=True,
+    is_eager=True,
+    expose_value=False,
+    callback=_show_config,
+    help="Print the config file path and exit.",
+)
+@click.option(
+    "--completions",
+    is_flag=True,
+    is_eager=True,
+    expose_value=False,
+    callback=_write_completions,
+    help="Write bash completions to the XDG data directory and exit.",
+)
 def prompt() -> None:
     """Output a PS1 prompt for bash and teleport to projects.
 
@@ -65,7 +121,7 @@ def prompt() -> None:
 def ps1() -> None:
     """Output a PS1 prompt for bash."""
     print()
-    if time_function := False:
+    if time_function := False:  # noqa: F841
         from timeit import default_timer as timer
 
         start = timer()
@@ -87,13 +143,15 @@ def themes() -> None:
         for k, v in prompt_themes[prompt_theme].items():
             if not isinstance(k, Segment):
                 continue
+            fg = v.get("fg")
+            bg = v.get("bg")
             colored = click.style(
                 str(k).ljust(16),
-                fg=v.get("fg", ""),
-                bg=v.get("bg", ""),
-                bold=v.get("bold", False),
-                italic=v.get("italic", False),
-                underline=v.get("underline", False),
+                fg=None if fg == "" else fg,
+                bg=None if bg == "" else bg,
+                bold=v.get("bold"),
+                italic=v.get("italic"),
+                underline=v.get("underline"),
             )
             print(f"  {colored}", v)
 

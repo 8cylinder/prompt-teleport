@@ -1,7 +1,6 @@
 """Tests for Chunks class and prompt generation."""
 
 import os
-import json
 import tempfile
 from pathlib import Path
 from unittest.mock import patch, MagicMock
@@ -37,8 +36,8 @@ class TestChunksInit:
     def test_chunks_init_no_terminal_falls_back_to_stty(self):
         """Test Chunks falls back to stty when os.get_terminal_size fails."""
         with patch("os.get_terminal_size", side_effect=OSError("not a terminal")):
-            with patch("os.popen") as mock_popen:
-                mock_popen.return_value.read.return_value = "24 120"
+            with patch("subprocess.run") as mock_run:
+                mock_run.return_value.stdout = "24 120"
                 chunks = Chunks()
                 assert chunks.columns == "120"
 
@@ -46,8 +45,8 @@ class TestChunksInit:
     def test_chunks_init_no_terminal_falls_back_to_default(self):
         """Test Chunks falls back to 80 when both detection methods fail."""
         with patch("os.get_terminal_size", side_effect=OSError("not a terminal")):
-            with patch("os.popen") as mock_popen:
-                mock_popen.return_value.read.return_value = ""
+            with patch("subprocess.run") as mock_run:
+                mock_run.return_value.stdout = ""
                 chunks = Chunks()
                 assert chunks.columns == "80"
 
@@ -107,9 +106,7 @@ class TestChunkApplyTheme:
                 chunks = Chunks()
 
                 result = chunks.apply_chunk_theme(
-                    Segment.PATH,
-                    ("/home", "user"),
-                    split_char="…"
+                    Segment.PATH, ("/home", "user"), split_char="…"
                 )
                 assert result
                 assert isinstance(result, str)
@@ -122,7 +119,9 @@ class TestChunkApplyTheme:
                 chunks = Chunks()
 
                 # Mock get_project_info to return empty project
-                with patch.object(chunks, "get_project_info", return_value=("", "blue", "white")):
+                with patch.object(
+                    chunks, "get_project_info", return_value=("", "blue", "white")
+                ):
                     result = chunks.apply_chunk_theme(Segment.SINK, ("",))
                     # Should return empty string when no project
                     assert result == ""
@@ -222,15 +221,21 @@ class TestGetProjectInfo:
             temp_file = f.name
 
         try:
-            with patch.dict(os.environ, {"SSH_CLIENT": "", "KITTY_PID": "", "ITERM_SESSION_ID": ""}):
-                with patch("os.get_terminal_size", return_value=os.terminal_size((80, 24))):
+            with patch.dict(
+                os.environ, {"SSH_CLIENT": "", "KITTY_PID": "", "ITERM_SESSION_ID": ""}
+            ):
+                with patch(
+                    "os.get_terminal_size", return_value=os.terminal_size((80, 24))
+                ):
                     chunks = Chunks()
                     with patch("prompt.prompt.Path") as mock_path:
                         mock_path.return_value.expanduser.return_value = temp_file
                         with patch("os.path.curdir", "/home/user/myproject/src"):
                             with patch("os.path.abspath") as mock_abs:
                                 mock_abs.return_value = "/home/user/myproject/src"
-                                with patch.object(Path, "is_relative_to", return_value=True):
+                                with patch.object(
+                                    Path, "is_relative_to", return_value=True
+                                ):
                                     name, bg, fg = chunks.get_project_info()
                                     assert name == "myproject"
                                     assert bg == "#FF0000"
@@ -245,8 +250,12 @@ class TestGetProjectInfo:
             temp_file = f.name
 
         try:
-            with patch.dict(os.environ, {"SSH_CLIENT": "", "KITTY_PID": "", "ITERM_SESSION_ID": ""}):
-                with patch("os.get_terminal_size", return_value=os.terminal_size((80, 24))):
+            with patch.dict(
+                os.environ, {"SSH_CLIENT": "", "KITTY_PID": "", "ITERM_SESSION_ID": ""}
+            ):
+                with patch(
+                    "os.get_terminal_size", return_value=os.terminal_size((80, 24))
+                ):
                     chunks = Chunks()
                     # Mock the config file location
                     with patch("pathlib.Path.expanduser") as mock_expand:
@@ -266,7 +275,9 @@ class TestGetProjectInfo:
     @pytest.mark.edge_case
     def test_get_project_info_missing_file(self):
         """Test get_project_info with missing config file."""
-        with patch.dict(os.environ, {"SSH_CLIENT": "", "KITTY_PID": "", "ITERM_SESSION_ID": ""}):
+        with patch.dict(
+            os.environ, {"SSH_CLIENT": "", "KITTY_PID": "", "ITERM_SESSION_ID": ""}
+        ):
             with patch("os.get_terminal_size", return_value=os.terminal_size((80, 24))):
                 chunks = Chunks()
                 with patch("prompt.prompt.Path") as mock_path:
@@ -284,11 +295,14 @@ class TestChunkSpecificMethods:
     @pytest.mark.unit
     def test_chunk_venv_when_set(self):
         """Test VENV chunk when VIRTUAL_ENV is set."""
-        with patch.dict(os.environ, {
-            "SSH_CLIENT": "",
-            "VIRTUAL_ENV": "/home/user/.venv/myenv",
-            "POETRY_ACTIVE": ""
-        }):
+        with patch.dict(
+            os.environ,
+            {
+                "SSH_CLIENT": "",
+                "VIRTUAL_ENV": "/home/user/.venv/myenv",
+                "POETRY_ACTIVE": "",
+            },
+        ):
             with patch("os.get_terminal_size", return_value=os.terminal_size((80, 24))):
                 chunks = Chunks()
 
@@ -298,10 +312,14 @@ class TestChunkSpecificMethods:
     @pytest.mark.unit
     def test_chunk_venv_when_not_set(self):
         """Test VENV chunk when VIRTUAL_ENV is not set."""
-        with patch.dict(os.environ, {
-            "SSH_CLIENT": "",
-            "VIRTUAL_ENV": "",
-        }, clear=False):
+        with patch.dict(
+            os.environ,
+            {
+                "SSH_CLIENT": "",
+                "VIRTUAL_ENV": "",
+            },
+            clear=False,
+        ):
             with patch("os.get_terminal_size", return_value=os.terminal_size((80, 24))):
                 chunks = Chunks()
 
@@ -355,5 +373,5 @@ class TestGitSkipOptimization:
 
                 with patch("subprocess.run") as mock_run:
                     mock_run.return_value.stdout = "## main...origin/main\n"
-                    result = chunks._chunk_branch()
+                    chunks._chunk_branch()
                     mock_run.assert_called_once()

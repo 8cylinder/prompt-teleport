@@ -10,20 +10,20 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 # Install editable version for development
-uv tool install --editable .
+uv tool install --editable --force .
 
 # Build distribution wheel
 uv build
 
-# Type checking with mypy
-mypy src/
+# Type checking with ty
+ty check
 
 # Code linting and formatting with ruff
 ruff check src/
 ruff format src/
 
 # Run the CLI directly from source
-python -m prompt.ui
+uv run prompt
 
 # View available commands
 prompt --help
@@ -31,14 +31,19 @@ prompt ps1 --help
 prompt project --help
 ```
 
+Prefer the Makefile targets (`make sync`, `make fmt`, `make lint`, `make type`,
+`make test`, `make check`, `make install`). `make check` runs the full CI
+suite: format check, lint, type check, and tests.
+
 ## Architecture
 
 ### Core Modules
 
 **src/prompt/ui.py** - CLI entry point and command structure
 - Defines the main click group with subcommands: `ps1`, `themes`, `project`
+- Global options: `-h/--help`, `--version`, `--config`, `--completions`
 - `project` group has subcommands: `cd` (teleport to project), `add` (register new project)
-- Imports theming and prompt logic from other modules
+- Imports theming, prompt, completion, and project logic from other modules
 
 **src/prompt/prompt.py** - Prompt generation and terminal styling
 - `Chunks` class: Responsible for building individual prompt segments
@@ -52,11 +57,16 @@ prompt project --help
 - Terminal integration: `set_kitty_tabs`, `set_iterm2_tabs` for setting terminal tab colors/titles
 
 **src/prompt/projects.py** - Project management
-- Project config file: `~/.prompt-projects` (TSV format: `NAME\tPATH\tCOLOR`)
+- Project config file: `~/.prompt-projects` (TSV format: `NAME\tPATH\tCOLOR`); `prompt --config` prints the expanded path
 - `read_csv`, `write_csv`: Config file I/O
 - `cd`: Output shell command to teleport to project directory
 - `add`: Register a new project with optional color
 - `ColorParamType`: Click parameter type for validating color inputs (named or hex)
+
+**src/prompt/completions.py** - Static bash completion generation
+- `generate_bash`: Walks the click command tree and emits a static script
+- `write_completions`: Writes it to `$XDG_DATA_HOME/bash-completion/completions/prompt` (falling back to `~/.local/share/...`)
+- `bash_version`: Used to warn when bash on `PATH` is older than 4.4
 
 **src/prompt/__init__.py** - Package entry point
 - Minimal wrapper that imports and calls `prompt()` from `ui.py`
@@ -64,8 +74,8 @@ prompt project --help
 ### Configuration
 
 - **Python version**: 3.13+
-- **Dependencies**: `click>=8.1.7`
-- **Dev dependencies**: mypy, ruff, ipython, pudb, pprofile
+- **Dependencies**: `click>=8.1.7`, `rich>=13.9.4`
+- **Dev dependencies**: ty, ruff, pytest, ipython, pudb, pprofile
 
 ## Key Concepts
 

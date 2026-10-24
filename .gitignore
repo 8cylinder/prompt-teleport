@@ -5,7 +5,23 @@ build/
 dist/
 wheels/
 *.egg-info
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# Test, lint, and type-check caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ty_cache/
 
 # Virtual environments
 .venv
 .DS_Store
+
+# Editors
+.idea/
+.vscode/
+
+app-base.org

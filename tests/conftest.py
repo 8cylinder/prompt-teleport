@@ -30,10 +30,12 @@ def temp_dir():
 @pytest.fixture
 def mock_environment(monkeypatch):
     """Provide a fixture to mock environment variables."""
+
     def set_env(**kwargs):
         for key, value in kwargs.items():
             if value is None:
                 monkeypatch.delenv(key, raising=False)
             else:
                 monkeypatch.setenv(key, value)
+
     return set_env

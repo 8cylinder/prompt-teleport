@@ -1,5 +1,6 @@
 import csv
 import datetime
+import getpass
 import hashlib
 import os
 import random
@@ -116,15 +117,15 @@ class Ellipses:
         return random.choice(Ellipses.list_values())
 
 
-def hsl(h: float, s: float, l: float) -> tuple[int, int, int]:
+def hsl(h: float, s: float, light: float) -> tuple[int, int, int]:
     """Return RGB tuple from HSL color values.
 
     :param h: Hue (0.0-1.0, where 0=red, 0.33=green, 0.67=blue, 1.0=red)
     :param s: Saturation (0.0-1.0, where 0=gray, 1=full color)
-    :param l: Lightness (0.0-1.0, where 0=black, 0.5=normal, 1=white)
+    :param light: Lightness (0.0-1.0, where 0=black, 0.5=normal, 1=white)
     :return: RGB tuple with values 0-255
     """
-    r, g, b = colorsys.hls_to_rgb(h, l, s)
+    r, g, b = colorsys.hls_to_rgb(h, light, s)
     return (int(r * 255), int(g * 255), int(b * 255))
 
 
@@ -377,8 +378,14 @@ class Chunks:
                     # No tty (e.g. running in subshell via $(prompt ps1)).
                     # stty reads /dev/tty directly so it works from subshells.
                     try:
-                        _, self.columns = os.popen("stty size", "r").read().split()
-                    except ValueError:
+                        output = subprocess.run(
+                            ["stty", "size"],
+                            capture_output=True,
+                            text=True,
+                            check=False,
+                        ).stdout
+                        _, self.columns = output.split()
+                    except (OSError, ValueError):
                         self.columns = "80"
         try:
             self.snip_char = self.theme["snip_char"]["char"]
@@ -527,15 +534,15 @@ class Chunks:
                 project_name,
                 fg=fg,
                 bg=bg,
-                bold=theme.get("bold", False),
-                italic=theme.get("italic", False),
-                ul=theme.get("underline", False),
+                bold=theme.get("bold"),
+                italic=theme.get("italic"),
+                ul=theme.get("underline"),
                 no_brackets=no_brackets,
                 hide_brackets=hide_brackets,
             )
         # colorize all the non sink chunks using the theme colors.
         else:
-            bg = theme.get("bg", "")
+            bg = theme.get("bg")
             template = "[{}]"
             if no_brackets or not bg:
                 no_brackets = True
@@ -547,11 +554,11 @@ class Chunks:
             for chunk in chunks:
                 rendered_chunk = self._style_chunk(
                     chunk,
-                    fg=theme.get("fg", ""),
+                    fg=theme.get("fg"),
                     bg=bg,
-                    bold=theme.get("bold", False),
-                    italic=theme.get("italic", False),
-                    ul=theme.get("underline", False),
+                    bold=theme.get("bold"),
+                    italic=theme.get("italic"),
+                    ul=theme.get("underline"),
                     no_brackets=no_brackets,
                     hide_brackets=hide_brackets,
                 )
@@ -561,7 +568,7 @@ class Chunks:
             if split_char:
                 fancy_char = self._style_chunk(
                     split_char,
-                    fg=snip_theme.get("fg", ""),
+                    fg=snip_theme.get("fg"),
                     bg=snip_theme.get(bg, ""),
                     no_brackets=True,
                 )
@@ -576,11 +583,11 @@ class Chunks:
                 self._add_length(extra_chars[1:])
                 extra_chunk = self._style_chunk(
                     extra_chars,
-                    fg=extra[1].get("fg", ""),
-                    bg=extra[1].get("bg", ""),
-                    bold=extra[1].get("bold", False),
-                    italic=extra[1].get("italic", False),
-                    ul=extra[1].get("underline", False),
+                    fg=extra[1].get("fg"),
+                    bg=extra[1].get("bg"),
+                    bold=extra[1].get("bold"),
+                    italic=extra[1].get("italic"),
+                    ul=extra[1].get("underline"),
                     no_brackets=no_brackets,
                     hide_brackets=hide_brackets,
                 )
@@ -591,14 +598,21 @@ class Chunks:
     def _style_chunk(
         self,
         chunk: str,
-        fg: str | tuple[int, int, int],
-        bg: str | tuple[int, int, int],
-        bold: bool = False,
-        italic: bool = False,
-        ul: bool = False,
+        fg: str | tuple[int, int, int] | None,
+        bg: str | tuple[int, int, int] | None,
+        bold: bool | None = None,
+        italic: bool | None = None,
+        ul: bool | None = None,
         hide_brackets: bool = True,
         no_brackets: bool = False,
     ) -> str:
+        # click >= 8.5 rejects empty color strings; omit colors instead.
+        fg = fg if fg != "" else None
+        bg = bg if bg != "" else None
+        # click >= 8.5 emits reset codes for explicit False values.
+        bold = True if bold else None
+        italic = True if italic else None
+        ul = True if ul else None
         bracket_fg = fg
         if hide_brackets:
             bracket_fg = bg
@@ -736,7 +750,7 @@ class Chunks:
         # the length of path since it is expanded after the $PS1 is echoed.
         # >>> return r'\u@\H'
         # Use this instead:
-        cur_user = os.environ["USER"]
+        cur_user = os.environ.get("USER") or getpass.getuser()
         return self.apply_chunk_theme(
             Segment.USER, ("{}@{}".format(cur_user, self.HOSTNAME),)
         )
@@ -865,10 +879,10 @@ class Chunks:
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
             )
-            flox_info = json.loads(output.stdout)["raw"]
+            json.loads(output.stdout)
         except json.JSONDecodeError as e:
             error(e, exit=False)
-            return f"Error: {flox_info}"
+            return f"Error: {e}"
 
         if is_active_env:
             ...
@@ -931,7 +945,6 @@ class Chunks:
             except json.JSONDecodeError as e:
                 error(e, exit=False)
                 return "Error"
-            clean = True
             color = "green" if info["status"] == "running" else "red"
             extra = (Ellipses.large_dot, {"fg": color})
             ddev = self.apply_chunk_theme(Segment.DDEV, ("DDev",), extra=extra)
@@ -1069,20 +1082,21 @@ def set_kitty_tabs(
     """Set the kitty terminal tab colors and title"""
     is_worktree_subdir = False
     is_regular_project = False
-    git_root = ""
+    worktree_branch_root: Path | None = None
     if dir_markers:
         bare = dir_markers.get(".bare")
         git = dir_markers.get(".git")
 
-        worktree_root = Path(dir_markers[".bare"]).parent if bare else None
-        git_root = Path(dir_markers[".git"]).parent if git else None
-        if bare and (worktree_root != git_root):
+        worktree_root = bare.parent if bare else None
+        git_root = git.parent if git else None
+        if bare and git and (worktree_root != git_root):
             is_worktree_subdir = True
+            worktree_branch_root = git_root
         elif git:
             is_regular_project = True
 
     if is_worktree_subdir:
-        worktree_branch_root = Path(dir_markers[".git"]).parent
+        assert worktree_branch_root is not None
         git_dir = worktree_branch_root.name
         git_dir = re.sub(r"\d*--", "", git_dir)  # remove leading Monday id
         # tab_title = f"{project_name} [{git_dir}]{flox_env}"

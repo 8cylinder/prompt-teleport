@@ -3,7 +3,7 @@
 import os
 import tempfile
 from pathlib import Path
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
 import pytest
 from prompt.projects import (
@@ -120,7 +120,9 @@ class TestGetProjectDir:
         projects = {
             "myproject": ["/home/user/projects/myproject", "#FF0000"],
         }
-        with patch("os.path.realpath", return_value="/home/user/projects/myproject/src"):
+        with patch(
+            "os.path.realpath", return_value="/home/user/projects/myproject/src"
+        ):
             result = get_project_dir(projects)
             assert result == "/home/user/projects/myproject"
 

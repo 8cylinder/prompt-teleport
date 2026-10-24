@@ -143,8 +143,8 @@ class TestSnip:
         start, end = snip(string, 20, "…", position=0.5)
         # Should return start and end parts that together are ~20 chars
         assert len(start) + len("…") + len(end) <= 20
-        assert start == string[:len(start)]
-        assert end == string[-len(end):] if end else ""
+        assert start == string[: len(start)]
+        assert end == (string[-len(end) :] if end else "")
 
     @pytest.mark.unit
     def test_snip_position_quarter(self):
@@ -209,11 +209,7 @@ class TestFindDirUpwards:
         """Test that search stops at home directory."""
         with tempfile.TemporaryDirectory() as tmpdir:
             # Using home as stop point
-            result = find_dir_upwards(
-                Path(tmpdir),
-                "nonexistent",
-                stop_at=tmpdir
-            )
+            result = find_dir_upwards(Path(tmpdir), "nonexistent", stop_at=tmpdir)
             assert result is None
 
     @pytest.mark.edge_case
