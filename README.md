@@ -46,40 +46,6 @@ function _prompt_command() {
 export PROMPT_COMMAND=_prompt_command
 ```
 
-### Kitty tabs
-
-When running inside Kitty, `prompt` sets the tab title and color from the
-current project (and from the git worktree branch, when applicable).
-
-To get the same behavior on a remote machine over SSH, connect with Kitty's
-SSH kitten and forward its remote-control socket. Add this to
-`~/.config/kitty/ssh.conf`:
-
-```ini
-hostname *
-forward_remote_control yes
-```
-
-Then connect with `kitten ssh host` instead of `ssh host`. The ssh kitten
-forwards `KITTY_WINDOW_ID` automatically, makes `kitten` available on the
-remote host, and sets `KITTY_LISTEN_ON` when forwarding is enabled. `prompt`
-uses those to update the local tab with the remote project's name and color.
-
-Notes:
-
-- The updated `prompt` must be installed on the remote host.
-- `forward_remote_control` requires Kitty 0.30 or newer.
-- `share_connections yes` is required for forwarding; it is the default.
-- Local Kitty must have remote control enabled (`allow_remote_control` set to
-  `yes` or `socket-only`) so that `KITTY_LISTEN_ON` exists.
-- Forwarding remote control gives software on the remote host full access to
-  your local Kitty. Prefer per-host `hostname` blocks and only enable it for
-  trusted machines.
-- Forwarding applies to the first hop only. A second plain `ssh` from the
-  remote host will not update tabs.
-- Plain `ssh` cannot update tab colors: Kitty has no escape-code interface for
-  tab colors, so remote control is required.
-
 ### Bash completions
 
 `prompt` generates a static bash completion script (bash 4.4 or newer):

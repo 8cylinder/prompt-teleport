@@ -1,24 +1,12 @@
 """Tests for Chunks class and prompt generation."""
 
-import importlib
 import os
-import subprocess
 import tempfile
 from pathlib import Path
 from unittest.mock import patch, MagicMock
 
 import pytest
-from prompt.prompt import (
-    Chunks,
-    Segment,
-    kitty_tab_control_available,
-    set_kitty_tabs,
-)
-
-# The package's __init__ exports the ``prompt`` click group, which shadows the
-# ``prompt.prompt`` module attribute. Resolve the module explicitly so tests can
-# monkeypatch its globals.
-prompt_module = importlib.import_module("prompt.prompt")
+from prompt.prompt import Chunks, Segment
 
 
 class TestChunksInit:
@@ -234,14 +222,7 @@ class TestGetProjectInfo:
 
         try:
             with patch.dict(
-                os.environ,
-                {
-                    "SSH_CLIENT": "",
-                    "KITTY_PID": "",
-                    "KITTY_LISTEN_ON": "",
-                    "KITTY_WINDOW_ID": "",
-                    "ITERM_SESSION_ID": "",
-                },
+                os.environ, {"SSH_CLIENT": "", "KITTY_PID": "", "ITERM_SESSION_ID": ""}
             ):
                 with patch(
                     "os.get_terminal_size", return_value=os.terminal_size((80, 24))
@@ -270,14 +251,7 @@ class TestGetProjectInfo:
 
         try:
             with patch.dict(
-                os.environ,
-                {
-                    "SSH_CLIENT": "",
-                    "KITTY_PID": "",
-                    "KITTY_LISTEN_ON": "",
-                    "KITTY_WINDOW_ID": "",
-                    "ITERM_SESSION_ID": "",
-                },
+                os.environ, {"SSH_CLIENT": "", "KITTY_PID": "", "ITERM_SESSION_ID": ""}
             ):
                 with patch(
                     "os.get_terminal_size", return_value=os.terminal_size((80, 24))
@@ -302,14 +276,7 @@ class TestGetProjectInfo:
     def test_get_project_info_missing_file(self):
         """Test get_project_info with missing config file."""
         with patch.dict(
-            os.environ,
-            {
-                "SSH_CLIENT": "",
-                "KITTY_PID": "",
-                "KITTY_LISTEN_ON": "",
-                "KITTY_WINDOW_ID": "",
-                "ITERM_SESSION_ID": "",
-            },
+            os.environ, {"SSH_CLIENT": "", "KITTY_PID": "", "ITERM_SESSION_ID": ""}
         ):
             with patch("os.get_terminal_size", return_value=os.terminal_size((80, 24))):
                 chunks = Chunks()
@@ -320,141 +287,6 @@ class TestGetProjectInfo:
                         name, bg, fg = chunks.get_project_info()
                         assert name == ""
                         assert bg == "blue"
-
-
-class TestKittyTabControl:
-    """Test Kitty tab control, including forwarded control over SSH."""
-
-    @pytest.mark.unit
-    def test_control_available_locally(self, monkeypatch):
-        monkeypatch.setenv("KITTY_PID", "123")
-        monkeypatch.delenv("KITTY_LISTEN_ON", raising=False)
-        monkeypatch.setattr(
-            prompt_module.shutil, "which", lambda name: "/usr/bin/kitten"
-        )
-        assert kitty_tab_control_available() is True
-
-    @pytest.mark.unit
-    def test_control_available_on_remote_with_forwarded_socket(self, monkeypatch):
-        monkeypatch.delenv("KITTY_PID", raising=False)
-        monkeypatch.setenv("KITTY_LISTEN_ON", "unix:/tmp/kitty.sock")
-        monkeypatch.setattr(
-            prompt_module.shutil, "which", lambda name: "/usr/bin/kitten"
-        )
-        assert kitty_tab_control_available() is True
-
-    @pytest.mark.unit
-    def test_control_unavailable_without_kitty_env(self, monkeypatch):
-        monkeypatch.delenv("KITTY_PID", raising=False)
-        monkeypatch.delenv("KITTY_LISTEN_ON", raising=False)
-        monkeypatch.setattr(
-            prompt_module.shutil, "which", lambda name: "/usr/bin/kitten"
-        )
-        assert kitty_tab_control_available() is False
-
-    @pytest.mark.unit
-    def test_control_unavailable_without_kitten_binary(self, monkeypatch):
-        monkeypatch.setenv("KITTY_LISTEN_ON", "unix:/tmp/kitty.sock")
-        monkeypatch.setattr(prompt_module.shutil, "which", lambda name: None)
-        assert kitty_tab_control_available() is False
-
-    @pytest.mark.unit
-    def test_set_kitty_tabs_targets_window_and_sets_colors(self, monkeypatch):
-        monkeypatch.setenv("KITTY_WINDOW_ID", "42")
-        monkeypatch.setenv("SSH_CLIENT", "10.0.0.1 1234 22")
-        calls = []
-
-        def fake_run(command, **kwargs):
-            calls.append(command)
-            return subprocess.CompletedProcess(command, 0)
-
-        monkeypatch.setattr(prompt_module.subprocess, "run", fake_run)
-
-        set_kitty_tabs(
-            "myproject",
-            "#FF0000",
-            "#FFFFFF",
-            Path("/home/user/myproject"),
-            "",
-            {".git": Path("/home/user/myproject/.git")},
-        )
-
-        assert calls[0][:5] == [
-            "kitten",
-            "@",
-            "set-tab-title",
-            "--match",
-            "window_id:42",
-        ]
-        assert calls[0][-1].startswith("myproject @ ")
-        assert calls[1][:5] == [
-            "kitten",
-            "@",
-            "set-tab-color",
-            "--match",
-            "window_id:42",
-        ]
-        color_args = calls[1][5:]
-        assert any(arg.startswith("active_fg=") for arg in color_args)
-        assert any(arg.startswith("active_bg=") for arg in color_args)
-        assert any(arg.startswith("inactive_fg=") for arg in color_args)
-        assert any(arg.startswith("inactive_bg=") for arg in color_args)
-
-    @pytest.mark.unit
-    def test_set_kitty_tabs_swallows_control_errors(self, monkeypatch):
-        monkeypatch.setenv("KITTY_WINDOW_ID", "42")
-        monkeypatch.setenv("SSH_CLIENT", "")
-
-        def fake_run(*args, **kwargs):
-            raise subprocess.TimeoutExpired("kitten", 0.5)
-
-        monkeypatch.setattr(prompt_module.subprocess, "run", fake_run)
-
-        # Should not raise
-        set_kitty_tabs(
-            "myproject",
-            "#FF0000",
-            "#FFFFFF",
-            Path("/home/user/myproject"),
-            "",
-            {".git": Path("/home/user/myproject/.git")},
-        )
-
-    @pytest.mark.unit
-    def test_get_project_info_uses_kitty_control(self, monkeypatch, temp_dir):
-        conf = temp_dir / "projects.tsv"
-        conf.write_text("myproject\t/home/user/myproject\t#FF0000\n")
-        monkeypatch.setattr(prompt_module, "kitty_tab_control_available", lambda: True)
-        calls = []
-        monkeypatch.setattr(
-            prompt_module, "set_kitty_tabs", lambda *args, **kwargs: calls.append(args)
-        )
-
-        chunks = Chunks(columns="80")
-        with patch("prompt.prompt.Path") as mock_path:
-            mock_path.return_value.expanduser.return_value = conf
-            with patch("os.path.curdir", "/home/user/myproject/src"):
-                with patch("os.path.abspath") as mock_abs:
-                    mock_abs.return_value = "/home/user/myproject/src"
-                    with patch.object(Path, "is_relative_to", return_value=True):
-                        name, bg, fg = chunks.get_project_info()
-
-        assert name == "myproject"
-        assert bg == "#FF0000"
-        assert len(calls) == 1
-
-    @pytest.mark.edge_case
-    def test_get_project_info_missing_file_is_silent(self, monkeypatch, capsys):
-        monkeypatch.setattr(prompt_module, "kitty_tab_control_available", lambda: False)
-        chunks = Chunks(columns="80")
-        with patch("prompt.prompt.Path") as mock_path:
-            mock_path.return_value.expanduser.return_value = "/nonexistent/file"
-            with patch("builtins.open", side_effect=FileNotFoundError):
-                chunks.get_project_info()
-
-        captured = capsys.readouterr()
-        assert captured.out == ""
-        assert captured.err == ""
 
 
 class TestChunkSpecificMethods:

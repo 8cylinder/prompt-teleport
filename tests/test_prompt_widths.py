@@ -49,8 +49,6 @@ class TestPromptWidths:
             monkeypatch.setenv("PIPENV_ACTIVE", "")
             monkeypatch.setenv("NIX_STORE", "")
             monkeypatch.setenv("KITTY_PID", "")
-            monkeypatch.setenv("KITTY_LISTEN_ON", "")
-            monkeypatch.setenv("KITTY_WINDOW_ID", "")
             monkeypatch.setenv("ITERM_SESSION_ID", "")
 
             # Mock methods that cause issues with subprocess/file access
@@ -347,8 +345,6 @@ class TestPs1EndToEnd:
         try:
             monkeypatch.setenv("COLUMNS", "100")
             monkeypatch.setenv("KITTY_PID", "")
-            monkeypatch.setenv("KITTY_LISTEN_ON", "")
-            monkeypatch.setenv("KITTY_WINDOW_ID", "")
             monkeypatch.setenv("ITERM_SESSION_ID", "")
 
             with patch("prompt.prompt.Path") as mock_path_cls:
@@ -387,8 +383,6 @@ class TestPs1EndToEnd:
         try:
             monkeypatch.setenv("COLUMNS", "200")
             monkeypatch.setenv("KITTY_PID", "")
-            monkeypatch.setenv("KITTY_LISTEN_ON", "")
-            monkeypatch.setenv("KITTY_WINDOW_ID", "")
             monkeypatch.setenv("ITERM_SESSION_ID", "")
 
             with patch("prompt.prompt.Path") as mock_path_cls:
@@ -421,8 +415,6 @@ class TestPs1EndToEnd:
         """Test that ps1_prompt() works even when COLUMNS is not set (pipe/subshell)."""
         monkeypatch.delenv("COLUMNS", raising=False)
         monkeypatch.setenv("KITTY_PID", "")
-        monkeypatch.setenv("KITTY_LISTEN_ON", "")
-        monkeypatch.setenv("KITTY_WINDOW_ID", "")
         monkeypatch.setenv("ITERM_SESSION_ID", "")
 
         with tempfile.NamedTemporaryFile(mode="w", suffix=".tsv", delete=False) as f:
@@ -452,8 +444,6 @@ class TestPs1EndToEnd:
         """Test that ps1_prompt() works in the current directory (a real git repo)."""
         monkeypatch.setenv("COLUMNS", "120")
         monkeypatch.setenv("KITTY_PID", "")
-        monkeypatch.setenv("KITTY_LISTEN_ON", "")
-        monkeypatch.setenv("KITTY_WINDOW_ID", "")
         monkeypatch.setenv("ITERM_SESSION_ID", "")
 
         # Use a temp empty projects file so no project matches

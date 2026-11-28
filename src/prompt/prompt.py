@@ -5,7 +5,6 @@ import hashlib
 import os
 import random
 import re
-import shutil
 import socket
 import subprocess
 import sys
@@ -670,9 +669,7 @@ class Chunks:
                         project_fg = colorscale(project_bg, 3)
                         break
         except FileNotFoundError:
-            # Remote machines may not have a projects file. Stay silent so the
-            # error text does not end up in PS1.
-            pass
+            error(f"No projects file found: {project_conf}", exit=False)
 
         flox_env_name = os.getenv("FLOX_ENV_DESCRIPTION", "")
         if not flox_env_name or flox_env_name == "default":
@@ -682,7 +679,7 @@ class Chunks:
                 Ellipses.xlarge_dot  # Ellipses.green_dot
             )  # Ellipses.large_dot # f'[{flox_env_name}]'
 
-        if kitty_tab_control_available():
+        if os.environ.get("KITTY_PID"):
             set_kitty_tabs(
                 project_name,
                 project_bg,
@@ -1074,18 +1071,6 @@ def set_iterm2_tabs(
         click.echo("This should never happen.")
 
 
-def kitty_tab_control_available() -> bool:
-    """Return True when Kitty's remote control can be used.
-
-    Locally Kitty sets KITTY_PID. The ssh kitten forwards KITTY_WINDOW_ID and,
-    when forward_remote_control is enabled, KITTY_LISTEN_ON to the remote host.
-    The kitten binary is installed on the remote by default (remote_kitty).
-    """
-    if not (os.environ.get("KITTY_PID") or os.environ.get("KITTY_LISTEN_ON")):
-        return False
-    return shutil.which("kitten") is not None
-
-
 def set_kitty_tabs(
     project_name: str,
     project_bg: str,
@@ -1151,36 +1136,17 @@ def set_kitty_tabs(
             "inactive_fg": colorscale(base_color, 0.4),
             "inactive_bg": colorscale(base_color, 0.15),
         }
-    # Include the host when the prompt is running on a remote machine so tabs
-    # from different machines are distinguishable.
-    if os.environ.get("SSH_CLIENT"):
-        host = socket.gethostname().split(".")[0]
-        tab_title = f"{tab_title} @ {host}"
-
     all_colors = [f"{k}={v}" for k, v in colors.items()]
-
-    # KITTY_WINDOW_ID is set by Kitty locally and forwarded by the ssh kitten,
-    # so targeting it updates the tab this shell actually runs in, even when it
-    # is not the active tab.
-    window_id = os.environ.get("KITTY_WINDOW_ID")
-    match = ["--match", f"window_id:{window_id}"] if window_id else []
-    commands = [
-        ["kitten", "@", "set-tab-title", *match, tab_title],
-        ["kitten", "@", "set-tab-color", *match, *all_colors],
-    ]
-    for command in commands:
-        try:
-            subprocess.run(
-                command,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=0.5,
-                check=False,
-            )
-        except (OSError, subprocess.SubprocessError):
-            # Remote control may be disabled or the forwarded socket stale.
-            # Tab decoration must never hang or break the prompt.
-            pass
+    subprocess.call(
+        ["kitten", "@", "set-tab-title", tab_title],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    subprocess.call(
+        ["kitten", "@", "set-tab-color"] + all_colors,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
 
 
 def ps1_prompt() -> str:
