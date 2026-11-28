@@ -93,7 +93,7 @@ Projects are registered in `~/.prompt-projects` with a hex color. The SINK segme
 
 ### Terminal-Specific Features
 
-- **Kitty**: Uses kitten protocol to set tab colors and title
+- **Kitty**: Uses the kitten remote-control protocol to set tab colors and title. Works locally (`KITTY_PID`) and over SSH when connected with `kitten ssh` and `forward_remote_control yes`, which forwards `KITTY_LISTEN_ON` and `KITTY_WINDOW_ID`. Tab commands are targeted with `--match window_id:$KITTY_WINDOW_ID` and use a short timeout so a stale socket cannot hang the prompt.
 - **iTerm2**: Uses escape codes to set tab title and RGB colors
 - **General**: Creates clickable file:// URLs for paths in terminals that support them
 
