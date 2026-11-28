@@ -444,11 +444,20 @@ class Chunks:
         else:
             self.columns = os.environ.get("COLUMNS") or ""
             if not self.columns:
-                try:
-                    self.columns = str(os.get_terminal_size().columns)
-                except OSError:
-                    # No tty (e.g. running in subshell via $(prompt ps1)).
-                    # stty reads /dev/tty directly so it works from subshells.
+                # Try stdin first: in an interactive shell it is the terminal,
+                # and command substitution (`PS1="$(prompt ps1)"`) only
+                # redirects stdout, so this avoids spawning `stty`.
+                for stream in (sys.stdin, sys.stdout, sys.stderr):
+                    try:
+                        self.columns = str(
+                            os.get_terminal_size(stream.fileno()).columns
+                        )
+                        break
+                    except OSError:
+                        continue
+                else:
+                    # None of the stdio streams is a terminal; fall back to
+                    # stty, which reads /dev/tty directly.
                     try:
                         output = subprocess.run(
                             ["stty", "size"],
