@@ -13,7 +13,6 @@ from dataclasses import dataclass, fields
 from enum import Enum, auto
 from pathlib import Path
 from typing import Any
-import click
 from pprint import pprint as pp  # noqa: F401
 import colorsys
 from typing import Tuple
@@ -184,10 +183,83 @@ themes: dict[str, dict[Segment | str, dict[str, Any]]] = {
 }
 
 
+_ANSI_COLORS = {
+    "black": 30,
+    "red": 31,
+    "green": 32,
+    "yellow": 33,
+    "blue": 34,
+    "magenta": 35,
+    "cyan": 36,
+    "white": 37,
+    "bright_black": 90,
+    "bright_red": 91,
+    "bright_green": 92,
+    "bright_yellow": 93,
+    "bright_blue": 94,
+    "bright_magenta": 95,
+    "bright_cyan": 96,
+    "bright_white": 97,
+    "reset": 0,
+}
+
+
+def _ansi_color(
+    color: str | int | tuple[int, int, int] | None, background: bool
+) -> str | None:
+    """Return the ANSI SGR color code for ``color``, or None if none applies."""
+    if color is None or color == "":
+        return None
+    if isinstance(color, (list, tuple)):
+        r, g, b = color
+        prefix = "48" if background else "38"
+        return f"{prefix};2;{r};{g};{b}"
+    if isinstance(color, int):
+        prefix = "48" if background else "38"
+        return f"{prefix};5;{color}"
+    code = _ANSI_COLORS.get(color)
+    if code is None:
+        return None
+    if background:
+        code += 10
+    return str(code)
+
+
+def style(
+    text: str,
+    *,
+    fg: str | int | tuple[int, int, int] | None = None,
+    bg: str | int | tuple[int, int, int] | None = None,
+    bold: bool | None = None,
+    underline: bool | None = None,
+    italic: bool | None = None,
+) -> str:
+    """Minimal replacement for click.style, so this module need not import click.
+
+    Emits SGR codes in the same order as click 8.x: fg, bg, bold, underline,
+    italic, followed by a reset.
+    """
+    codes: list[str] = []
+    fg_code = _ansi_color(fg, background=False)
+    if fg_code:
+        codes.append(fg_code)
+    bg_code = _ansi_color(bg, background=True)
+    if bg_code:
+        codes.append(bg_code)
+    if bold:
+        codes.append("1")
+    if underline:
+        codes.append("4")
+    if italic:
+        codes.append("3")
+    prefix = "".join(f"\033[{code}m" for code in codes)
+    return f"{prefix}{text}\033[0m"
+
+
 def error(message: str | Exception, exit: bool = True) -> None:
-    click.secho(f"\n\nError: {message}", fg="red")
+    print(style(f"\n\nError: {message}", fg="red"))
     if exit:
-        click.echo("> ")
+        print("> ")
         sys.exit(1)
 
 
@@ -606,37 +678,23 @@ class Chunks:
         hide_brackets: bool = True,
         no_brackets: bool = False,
     ) -> str:
-        # click >= 8.5 rejects empty color strings; omit colors instead.
         fg = fg if fg != "" else None
         bg = bg if bg != "" else None
-        # click >= 8.5 emits reset codes for explicit False values.
         bold = True if bold else None
         italic = True if italic else None
         ul = True if ul else None
         bracket_fg = fg
         if hide_brackets:
             bracket_fg = bg
-        formated_chunk: str = ""
-        try:
-            bracket_start = click.style(
-                "[", fg=bracket_fg, bg=bg, bold=bold, underline=ul, italic=italic
-            )
-            bracket_end = click.style(
-                "]", fg=bracket_fg, bg=bg, bold=bold, underline=ul, italic=italic
-            )
-            formated_chunk = click.style(
-                chunk, fg=fg, bg=bg, bold=bold, underline=ul, italic=italic
-            )
-        except TypeError as e:
-            bracket_start = "["
-            bracket_end = "]"
-            error(e)
-        except NameError:
-            bracket_start = "["
-            bracket_end = "]"
-        except AttributeError:
-            bracket_start = "["
-            bracket_end = "]"
+        bracket_start = style(
+            "[", fg=bracket_fg, bg=bg, bold=bold, underline=ul, italic=italic
+        )
+        bracket_end = style(
+            "]", fg=bracket_fg, bg=bg, bold=bold, underline=ul, italic=italic
+        )
+        formated_chunk = style(
+            chunk, fg=fg, bg=bg, bold=bold, underline=ul, italic=italic
+        )
 
         if no_brackets:
             complete = formated_chunk
@@ -1038,15 +1096,15 @@ def set_iterm2_tabs(
         template = r"\e]1;{}\n{}\a"  # a second row is necessary since the previous second row is not cleared automatically
         project_name = os.path.basename(os.getcwd())
         project_name = project_name + flox_env
-        click.echo(template.format(project_name, ""), nl=False)
-        click.echo("\033]6;1;bg;*;default\a", nl=False)  # reset tab to default
+        sys.stdout.write(template.format(project_name, ""))
+        sys.stdout.write("\033]6;1;bg;*;default\a")  # reset tab to default
 
     elif is_worktree_subdir:
         assert worktree_branch_root is not None
         template = r"\e]1;{}\n{}\a"  # add a second row for the dir basename
         project_name = project_name + flox_env
-        click.echo(
-            template.format(project_name, worktree_branch_root.parent.name), nl=False
+        sys.stdout.write(
+            template.format(project_name, worktree_branch_root.parent.name)
         )
         rgb = hex_to_rgb(project_bg)
         # Trying to keep the tabs similar color to the project color in a worktree
@@ -1056,19 +1114,19 @@ def set_iterm2_tabs(
         squeeze_amount = 0  # 1: no difference, 0: most different
         rgb = adjust_rgb(rgb, worktree_branch_root.absolute(), squeeze_amount)
         for color, value in zip(("red", "green", "blue"), rgb):
-            click.echo(rgb_template.format(color=color, value=value), nl=False)
+            sys.stdout.write(rgb_template.format(color=color, value=value))
 
     elif is_regular_project:
         # print(hex_to_rgb(project_bg))
         template = r"\e]1;{}\n{}\a"  # a second row is necessary since the previous second row is not cleared automatically
         project_name = project_name + flox_env
-        click.echo(template.format(project_name, ""), nl=False)
+        sys.stdout.write(template.format(project_name, ""))
         rgb = hex_to_rgb(project_bg)
         for color, value in zip(("red", "green", "blue"), rgb):
-            click.echo(rgb_template.format(color=color, value=value), nl=False)
+            sys.stdout.write(rgb_template.format(color=color, value=value))
 
     else:
-        click.echo("This should never happen.")
+        print("This should never happen.")
 
 
 def set_kitty_tabs(
