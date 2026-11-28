@@ -1214,16 +1214,16 @@ def ps1_prompt() -> str:
     right_segments = left_segments = last_segments = []
     try:
         left_segments = [
-            Segment.ORB,
-            Segment.POETRY,
-            Segment.PIPENV,
-            Segment.SINK,
+            # Segment.ORB,
+            # Segment.POETRY,
+            # Segment.PIPENV,
+            # Segment.SINK,
             Segment.FLOX_DEFAULT,
             Segment.FLOX_LOCAL,
             # Segment.DDEV,  # This is slow
             Segment.BRANCH,
             Segment.USER,
-            Segment.VENV,
+            # Segment.VENV,
             Segment.NIX,
             Segment.SSH,
             Segment.PATH,
