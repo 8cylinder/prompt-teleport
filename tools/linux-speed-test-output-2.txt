@@ -1,0 +1,94 @@
+prompt rendering timing report
+cwd: /home/sm/projects/prompt-teleport
+python: /home/sm/projects/prompt-teleport/.venv/bin/python (3.13.13)
+iterations: 5 (warmup 1)
+COLUMNS env: <unset>
+stdout is tty: False
+in-process stdout: /dev/null (like command substitution)
+KITTY_PID: set
+SSH_CLIENT: unset
+ITERM_SESSION_ID: unset
+kitten: /usr/bin/kitten
+git repo: /home/sm/projects/prompt-teleport
+projects file: /home/sm/.prompt-projects (found)
+dev prompt: /home/sm/projects/prompt-teleport/.venv/bin/prompt
+installed tool prompt: /home/sm/.local/share/uv/tools/prompt/bin/prompt
+
+In-process rendering (mean of 5 runs, ms)
+stdout redirected to /dev/null during runs
+item                              mean ms     min ms     max ms       %    n
+------------------------------------------------------------------------------
+Chunks.__init__                     1.761      1.600      1.970   51.6%    5
+launch_git_status                   0.351      0.173      0.862   10.3%    5
+TIME                                0.018      0.016      0.024    0.5%    5
+TTY                                 0.014      0.013      0.018    0.4%    5
+FLOX_DEFAULT                        0.003      0.002      0.004    0.1%    5
+FLOX_LOCAL                          0.001      0.001      0.002    0.0%    5
+BRANCH                              1.209      1.143      1.274   35.4%    5
+USER                                0.009      0.007      0.012    0.3%    5
+NIX                                 0.003      0.002      0.003    0.1%    5
+SSH                                 0.003      0.001      0.005    0.1%    5
+PATH                                0.015      0.011      0.019    0.4%    5
+FILLER                              0.007      0.005      0.010    0.2%    5
+DOLLAR                              0.002      0.001      0.003    0.1%    5
+------------------------------------------------------------------------------
+total                               3.412      3.134      3.785  100.0%    5
+other/overhead                      0.016
+
+Nested timings (included in the parent rows above)
+item                              mean ms     min ms     max ms       %    n
+------------------------------------------------------------------------------
+_scan_parent_dirs                   0.096      0.085      0.107    2.8%    5
+run:stty                            1.656      1.501      1.855   48.5%    5
+
+End-to-end `prompt ps1` (includes Python startup and imports)
+dev : /home/sm/projects/prompt-teleport/.venv/bin/prompt ps1
+      mean 46.539 ms, min 45.381 ms, max 48.593 ms (5 runs)
+      startup/import overhead: 43.127 ms
+tool: /home/sm/.local/share/uv/tools/prompt/bin/prompt
+      mean 48.368 ms, min 46.486 ms, max 52.922 ms (5 runs)
+      startup/import overhead: 44.957 ms
+
+Startup / interpreter & imports
+
+dev python: /home/sm/projects/prompt-teleport/.venv/bin/python
+item                                        mean ms     min ms     max ms
+------------------------------------------------------------------------
+interpreter (python -c pass)                  9.191      8.829      9.768
+import click                                 29.385     28.642     30.341
+importlib.metadata.version('prompt')         42.074     40.336     44.027
+import prompt.ui                             57.307     55.314     60.788
+distributions                            33
+
+top imports (cumulative):
+     39.99 ms  prompt.ui
+     39.98 ms  prompt
+     16.43 ms  click
+     16.03 ms  click.core
+      8.42 ms  importlib.metadata
+      8.17 ms  inspect
+      4.77 ms  importlib.metadata._adapters
+      4.53 ms  email.message
+      3.89 ms  prompt.prompt
+      3.33 ms  importlib.abc
+
+tool python: /home/sm/.local/share/uv/tools/prompt/bin/python
+item                                        mean ms     min ms     max ms
+------------------------------------------------------------------------
+interpreter (python -c pass)                  8.917      8.558      9.347
+import click                                 30.307     28.951     31.924
+importlib.metadata.version('prompt')         42.262     41.081     43.009
+import prompt.ui                             56.967     55.471     59.121
+distributions                            6
+
+top imports (cumulative):
+     44.28 ms  prompt.ui
+     44.27 ms  prompt
+     18.87 ms  click
+     18.45 ms  click.core
+      9.60 ms  importlib.metadata
+      9.05 ms  inspect
+      5.43 ms  importlib.metadata._adapters
+      5.21 ms  email.message
+      3.93 ms  importlib.abc
+      3.87 ms  click.types
