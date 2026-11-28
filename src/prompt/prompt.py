@@ -328,6 +328,17 @@ def rgb_to_hex(rgb: tuple[int, int, int]) -> str:
     return f"#{r:02x}{g:02x}{b:02x}"
 
 
+def normalize_hex_color(color: str) -> str:
+    """Expand a 3-digit hex color (``#abc``) to 6 digits (``#aabbcc``).
+
+    ``prompt project add`` accepts 3-digit hex colors, but the prompt and tab
+    helpers expect 6 digits. Named colors are returned unchanged.
+    """
+    if color.startswith("#") and len(color) == 4:
+        return "#" + "".join(char * 2 for char in color[1:])
+    return color
+
+
 def colorscale(hexstr: str, scalefactor: float) -> str:
     """
     Scales a hex string by ``scalefactor``. Returns scaled hex string.
@@ -721,22 +732,33 @@ class Chunks:
         project_name = ""  # cur.name
         project_bg = "blue"
         project_fg = "white"
+        project_depth = -1
         try:
             with open(project_conf) as conf:
                 reader = csv.reader(conf, delimiter="\t", quotechar='"')
                 for row in reader:
-                    if not row:
+                    if len(row) < 3:
                         continue
-                    if row[0].startswith("#"):
+                    name, path, color = row[0], row[1], row[2]
+                    if not name or not path or name.startswith("#"):
                         continue
-                    if cur.is_relative_to(row[1]):
-                        project_name = row[0]
-                        # project_dir = row[1]
-                        project_bg = row[2]
+                    try:
+                        matches = cur.is_relative_to(path)
+                    except (OSError, ValueError):
+                        continue
+                    if not matches:
+                        continue
+                    # Prefer the most specific project when entries overlap.
+                    depth = len(Path(path).parts)
+                    if depth > project_depth:
+                        project_name = name
+                        project_bg = normalize_hex_color(color or "blue")
                         project_fg = colorscale(project_bg, 3)
-                        break
+                        project_depth = depth
         except FileNotFoundError:
-            error(f"No projects file found: {project_conf}", exit=False)
+            # Missing config is normal on machines with no registered
+            # projects. Stay silent: prompt output is captured into PS1.
+            pass
 
         flox_env_name = os.getenv("FLOX_ENV_DESCRIPTION", "")
         if not flox_env_name or flox_env_name == "default":
@@ -1138,6 +1160,34 @@ def set_iterm2_tabs(
         print("This should never happen.")
 
 
+def _tab_cache_path() -> Path | None:
+    """Return the per-window file recording the last applied tab state."""
+    window_id = os.environ.get("KITTY_WINDOW_ID")
+    if not window_id:
+        return None
+
+    runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
+    if runtime_dir:
+        base = Path(runtime_dir)
+    else:
+        base = Path("~/.cache/prompt").expanduser()
+        try:
+            base.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            return None
+
+    kitty_pid = os.environ.get("KITTY_PID", "")
+    return base / f"tab-{os.getuid()}-{kitty_pid}-{window_id}"
+
+
+def _tab_state_key(title: str, colors: dict[str, str]) -> str:
+    """Hash of the tab state, used to detect no-op updates."""
+    state = "\x1f".join(
+        [title, *(f"{key}={value}" for key, value in sorted(colors.items()))]
+    )
+    return hashlib.md5(state.encode()).hexdigest()
+
+
 def set_kitty_tabs(
     project_name: str,
     project_bg: str,
@@ -1204,16 +1254,42 @@ def set_kitty_tabs(
             "inactive_bg": colorscale(base_color, 0.15),
         }
     all_colors = [f"{k}={v}" for k, v in colors.items()]
-    subprocess.call(
+
+    # Spawning kitten costs ~15ms per call. Persist the state applied to this
+    # window so prompts in the same project do not pay that cost again.
+    cache_path = _tab_cache_path()
+    cache_key = _tab_state_key(tab_title, colors)
+    if cache_path is not None:
+        try:
+            if cache_path.read_text().strip() == cache_key:
+                return
+        except OSError:
+            pass
+
+    commands = [
         ["kitten", "@", "set-tab-title", tab_title],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    subprocess.call(
-        ["kitten", "@", "set-tab-color"] + all_colors,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
+        ["kitten", "@", "set-tab-color", *all_colors],
+    ]
+    updated = True
+    for command in commands:
+        try:
+            subprocess.run(
+                command,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=0.5,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            # A missing kitten, stale socket, or disabled remote control must
+            # never hang or break the prompt.
+            updated = False
+
+    if updated and cache_path is not None:
+        try:
+            cache_path.write_text(cache_key)
+        except OSError:
+            pass
 
 
 def ps1_prompt() -> str:
@@ -1226,7 +1302,7 @@ def ps1_prompt() -> str:
             # Segment.ORB,
             # Segment.POETRY,
             # Segment.PIPENV,
-            # Segment.SINK,
+            Segment.SINK,
             Segment.FLOX_DEFAULT,
             Segment.FLOX_LOCAL,
             # Segment.DDEV,  # This is slow

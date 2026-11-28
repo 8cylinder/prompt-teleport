@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch, MagicMock
 
 import pytest
-from prompt.prompt import Chunks, Segment
+from prompt.prompt import Chunks, Segment, set_kitty_tabs
 
 
 class TestChunksInit:
@@ -345,6 +345,110 @@ class TestChunkSpecificMethods:
 
                 result = chunks._chunk_ssh()
                 assert result == ""
+
+
+class TestGetProjectInfoMatching:
+    """Test project matching, malformed rows, and silent missing config."""
+
+    @pytest.mark.unit
+    def test_prefers_most_specific_project(self, tmp_path, monkeypatch):
+        """Overlapping entries resolve to the deepest matching project."""
+        parent = tmp_path / "projects"
+        child = parent / "child"
+        child.mkdir(parents=True)
+        (tmp_path / ".prompt-projects").write_text(
+            f"parent\t{parent}\t#111111\n" f"child\t{child}\t#222222\n"
+        )
+
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.chdir(child)
+        monkeypatch.delenv("KITTY_PID", raising=False)
+        monkeypatch.delenv("ITERM_SESSION_ID", raising=False)
+
+        name, bg, _ = Chunks(columns="80").get_project_info()
+
+        assert name == "child"
+        assert bg == "#222222"
+
+    @pytest.mark.unit
+    def test_skips_malformed_rows_and_expands_short_hex(self, tmp_path, monkeypatch):
+        """Short rows are ignored and 3-digit hex colors are normalized."""
+        project = tmp_path / "proj"
+        project.mkdir()
+        (tmp_path / ".prompt-projects").write_text(
+            f"bad-row\n   \nproj\t{project}\t#abc\n"
+        )
+
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.chdir(project)
+        monkeypatch.delenv("KITTY_PID", raising=False)
+        monkeypatch.delenv("ITERM_SESSION_ID", raising=False)
+
+        name, bg, _ = Chunks(columns="80").get_project_info()
+
+        assert name == "proj"
+        assert bg == "#aabbcc"
+
+    @pytest.mark.unit
+    def test_missing_config_is_silent(self, tmp_path, monkeypatch, capsys):
+        """A missing projects file must not write error text into PS1."""
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.delenv("KITTY_PID", raising=False)
+        monkeypatch.delenv("ITERM_SESSION_ID", raising=False)
+
+        name, bg, fg = Chunks(columns="80").get_project_info()
+
+        assert (name, bg, fg) == ("", "blue", "white")
+        assert capsys.readouterr().out == ""
+
+
+class TestSetKittyTabs:
+    """Test kitty tab updates and the per-window state cache."""
+
+    def _env(self, tmp_path: Path) -> dict[str, str]:
+        return {
+            "KITTY_PID": "4242",
+            "KITTY_WINDOW_ID": "7",
+            "XDG_RUNTIME_DIR": str(tmp_path),
+        }
+
+    @pytest.mark.unit
+    def test_skips_kitten_when_state_is_unchanged(self, tmp_path):
+        markers = {".git": Path("/repo/.git"), ".bare": None, ".ddev": None}
+        with patch.dict(os.environ, self._env(tmp_path)):
+            with patch("prompt.prompt.subprocess.run") as mock_run:
+                set_kitty_tabs("proj", "#334c3c", "#99e4b4", Path("/repo"), "", markers)
+                assert mock_run.call_count == 2
+
+                set_kitty_tabs("proj", "#334c3c", "#99e4b4", Path("/repo"), "", markers)
+                assert mock_run.call_count == 2
+
+    @pytest.mark.unit
+    def test_updates_when_project_changes(self, tmp_path):
+        markers = {".git": Path("/repo/.git"), ".bare": None, ".ddev": None}
+        with patch.dict(os.environ, self._env(tmp_path)):
+            with patch("prompt.prompt.subprocess.run") as mock_run:
+                set_kitty_tabs("proj", "#334c3c", "#99e4b4", Path("/repo"), "", markers)
+                set_kitty_tabs(
+                    "other", "#45081a", "#cf1860", Path("/repo"), "", markers
+                )
+
+                assert mock_run.call_count == 4
+
+    @pytest.mark.unit
+    def test_kitten_failure_does_not_raise_or_cache(self, tmp_path):
+        markers = {".git": Path("/repo/.git"), ".bare": None, ".ddev": None}
+        with patch.dict(os.environ, self._env(tmp_path)):
+            with patch(
+                "prompt.prompt.subprocess.run", side_effect=FileNotFoundError
+            ) as mock_run:
+                set_kitty_tabs("proj", "#334c3c", "#99e4b4", Path("/repo"), "", markers)
+                assert mock_run.call_count == 2
+
+            # A failed update must not be cached; the next prompt retries.
+            with patch("prompt.prompt.subprocess.run") as mock_run:
+                set_kitty_tabs("proj", "#334c3c", "#99e4b4", Path("/repo"), "", markers)
+                assert mock_run.call_count == 2
 
 
 class TestGitSkipOptimization:
